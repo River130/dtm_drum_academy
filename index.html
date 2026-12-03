@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DTMドラム打ち込み・マスター・アカデミー v1.1</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .drum-pad {
+      transition: transform 0.06s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.08s ease, background-color 0.08s ease;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .drum-pad:active, .drum-pad.hit {
+      transform: scale(0.95);
+      filter: brightness(1.3);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.7);
+    }
+    .step-cell {
+      transition: background-color 0.07s ease, transform 0.05s ease;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .step-cell.playing-col {
+      box-shadow: inset 0 0 0 2px #facc15;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between pb-12">
+
+  <!-- ヘッダー -->
+  <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 px-4 py-3 backdrop-blur">
+    <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-rose-600 flex items-center justify-center text-xl shadow-lg">
+          🥁
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-black text-white leading-tight tracking-tight">DTMドラム打ち込み・マスター・アカデミー</h1>
+          <p class="text-[11px] text-slate-400">GM規格ノート番号 × 視覚シーケンサー × 標準MIDIファイル書き出し対応</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <!-- 習得度バッジ -->
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-1.5 text-xs">
+          <span class="text-slate-400 font-semibold">習得度</span>
+          <span id="progressBadge" class="font-black text-amber-400">0%</span>
+        </div>
+        <!-- 使い方マニュアル -->
+        <button onclick="openModal('manualModal')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition">
+          📖 使い方
+        </button>
+        <!-- 更新履歴 -->
+        <button onclick="openModal('historyModal')" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition">
+          🆕 v1.1
+        </button>
+        <!-- Web MIDI 接続ボタン -->
+        <button id="midiConnectBtn" onclick="connectWebMIDI()" class="px-2.5 py-1.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-bold transition">
+          🎹 MIDI接続
+        </button>
+      </div>
+    </div>
+
+    <!-- ナビゲーションタブ -->
+    <nav class="max-w-4xl mx-auto mt-3 grid grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
+      <button onclick="switchTab('pads')" id="tab-pads" class="tab-btn py-2 px-2 rounded-lg bg-amber-500 text-slate-950 transition">
+        1. 🎛️ ドラムパッド
+      </button>
+      <button onclick="switchTab('sequencer')" id="tab-sequencer" class="tab-btn py-2 px-2 rounded-lg text-slate-400 hover:text-white transition">
+        2. 🎼 リズム打ち込み
+      </button>
+      <button onclick="switchTab('theory')" id="tab-theory" class="tab-btn py-2 px-2 rounded-lg text-slate-400 hover:text-white transition">
+        3. 📖 GM規格＆基礎
+      </button>
+      <button onclick="switchTab('quiz')" id="tab-quiz" class="tab-btn py-2 px-2 rounded-lg text-slate-400 hover:text-white transition">
+        4. 🏆 認定テスト
+      </button>
+    </nav>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="max-w-4xl w-full mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+    <!-- MIDIステータス通知バー -->
+    <div id="midiStatusBar" class="hidden bg-sky-950/80 border border-sky-500/40 rounded-xl px-3.5 py-2 text-xs text-sky-200 flex items-center justify-between">
+      <span id="midiStatusText">🎹 MIDIデバイス待機中...</span>
+      <span id="lastMidiMonitor" class="font-mono font-bold text-amber-300 bg-slate-900 px-2 py-0.5 rounded">Note: --</span>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: インタラクティブ ドラムパッド -->
+    <!-- ========================================== -->
+    <section id="view-pads" class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-bold border border-amber-500/30">GM Standard Map</span>
+            <h2 class="text-sm sm:text-base font-bold text-white mt-1">タップ＆キーボードで叩いてDTM鍵盤位置を覚えよう</h2>
+          </div>
+          <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+            <span class="text-slate-400 font-bold">🔊 音量</span>
+            <input id="masterVol" type="range" min="0.2" max="2.0" step="0.1" value="1.3" class="w-20 accent-amber-400 cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- 8パッド グリッド（DTMで最重要のGM配列） -->
+        <div id="drumPadGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+          <!-- JSで生成 -->
+        </div>
+
+        <!-- 叩いた音の詳細モニター -->
+        <div class="mt-4 bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] text-slate-400 block">最後に叩いたパーツ / 役割</span>
+            <span id="padInfoTitle" class="text-sm sm:text-base font-black text-amber-400">パッドをタップしてください</span>
+            <p id="padInfoDesc" class="text-xs text-slate-300 mt-0.5">DTMのピアノロールでは、ここで表示される「ノート名（C1など）」に打ち込みます。</p>
+          </div>
+          <div class="text-right bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">MIDI Note / Key</span>
+            <span id="padInfoMidi" class="font-mono text-base font-black text-sky-400">-- (--)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 鍵盤（ピアノロール）配置ガイド -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h3 class="text-xs sm:text-sm font-bold text-slate-200 mb-2">🎹 DAWのピアノロール（鍵盤）での標準配置イメージ</h3>
+        <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-center text-[11px]">
+          <div class="bg-slate-800 p-2 rounded-lg border border-rose-500/40"><span class="font-mono text-rose-400 font-bold block">C1 (36)</span>バスドラム</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-sky-500/40"><span class="font-mono text-sky-400 font-bold block">D1 (38)</span>スネア</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-amber-500/40"><span class="font-mono text-amber-400 font-bold block">F#1 (42)</span>クローズHH</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-amber-500/40"><span class="font-mono text-amber-300 font-bold block">A#1 (46)</span>オープンHH</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-emerald-500/40"><span class="font-mono text-emerald-400 font-bold block">B1 (47)</span>ミドルタム</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-emerald-500/40"><span class="font-mono text-emerald-300 font-bold block">F1 (41)</span>フロアタム</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-purple-500/40"><span class="font-mono text-purple-400 font-bold block">C#2 (49)</span>クラッシュ</div>
+          <div class="bg-slate-800 p-2 rounded-lg border border-purple-500/40"><span class="font-mono text-purple-300 font-bold block">D#2 (51)</span>ライド</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: 16ステップ・リズムパターン学習機 -->
+    <!-- ========================================== -->
+    <section id="view-sequencer" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">🎼 16ステップ・リズム打ち込み体験</h2>
+            <p class="text-xs text-slate-400">定番ビートを読み込んで再生！作ったパターンは標準MIDIファイル(.mid)として保存可能</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs">
+              <span class="text-slate-400 font-bold">BPM</span>
+              <input id="seqBpm" type="number" value="110" min="60" max="180" class="w-12 bg-slate-950 text-amber-300 font-bold text-center rounded border border-slate-700" />
+            </div>
+            <button id="seqPlayBtn" onclick="toggleSequencer()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg">
+              ▶ 再生
+            </button>
+            <button onclick="exportMidiFile()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black shadow-lg" title="DAWにそのまま読み込める標準MIDIファイルをダウンロード">
+              💾 MIDI保存 (.mid)
+            </button>
+          </div>
+        </div>
+
+        <!-- 定番リズムプリセットボタン -->
+        <div class="flex flex-wrap gap-1.5 mb-3">
+          <button onclick="loadBeatPreset('8beat')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-bold">🎸 王道8ビート</button>
+          <button onclick="loadBeatPreset('four')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold">⚡ 4つ打ちダンス</button>
+          <button onclick="loadBeatPreset('16beat')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-bold">✨ 16ビート・ファンク</button>
+          <button onclick="loadBeatPreset('lofi')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 border border-slate-700 text-xs font-bold">☕ Lo-Fi チル</button>
+          <button onclick="clearGrid()" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 text-xs font-bold">🧹 クリア</button>
+        </div>
+
+        <!-- 解説ボックス -->
+        <div id="beatExplanation" class="bg-slate-950 border border-slate-800 rounded-xl p-3 mb-3 text-xs text-slate-300 leading-relaxed">
+          💡 <strong class="text-amber-300">王道8ビート：</strong> 1・3拍目に「キック（ドン）」、2・4拍目に「スネア（タン）」、8分音符（1マス飛ばし）で「ハイハット（チッチッ）」を置く、ポップス・ロックの基本中の基本です。
+        </div>
+
+        <!-- 16ステップグリッド（横スクロール対応） -->
+        <div class="overflow-x-auto pb-2">
+          <div class="min-w-[600px] space-y-1.5">
+            <!-- 拍ヘッダー (1〜16) -->
+            <div class="grid grid-cols-12 gap-1 items-center text-[10px] font-mono text-slate-400">
+              <div class="col-span-3 font-sans font-bold text-slate-300 pl-1">パート (MIDI Note)</div>
+              <div class="col-span-9 grid grid-cols-16 gap-1 text-center" style="grid-template-columns: repeat(16, minmax(0, 1fr));">
+                <span class="text-amber-400 font-bold">1</span><span>2</span><span>3</span><span>4</span>
+                <span class="text-sky-400 font-bold">5</span><span>6</span><span>7</span><span>8</span>
+                <span class="text-amber-400 font-bold">9</span><span>10</span><span>11</span><span>12</span>
+                <span class="text-sky-400 font-bold">13</span><span>14</span><span>15</span><span>16</span>
+              </div>
+            </div>
+
+            <!-- 各トラック行（JS描画） -->
+            <div id="sequencerTracks" class="space-y-1.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: GM規格＆打ち込みの黄金ルール -->
+    <!-- ========================================== -->
+    <section id="view-theory" class="hidden space-y-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+        <h2 class="text-base font-bold text-white flex items-center gap-2">
+          <span>📖</span> DTMドラム打ち込み 3つの黄金ルール
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="bg-slate-800/70 border border-slate-700 p-3.5 rounded-xl space-y-1.5">
+            <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px]">RULE 01</span>
+            <h3 class="text-sm font-bold text-white">GM（General MIDI）配列を覚える</h3>
+            <p class="text-slate-300 leading-relaxed">
+              世界中のDTMソフトや音源は共通の鍵盤位置を使います。まずは<strong>C1(36)=キック、D1(38)=スネア、F#1(42)=ハイハット</strong>の3点（ドラム3点セット）だけを覚えれば曲の8割が組めます。
+            </p>
+          </div>
+
+          <div class="bg-slate-800/70 border border-slate-700 p-3.5 rounded-xl space-y-1.5">
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px]">RULE 02</span>
+            <h3 class="text-sm font-bold text-white">ベロシティ（強弱）で生演奏感</h3>
+            <p class="text-slate-300 leading-relaxed">
+              すべての音を同じ強さ（127）で打ち込むと機械的になります。ハイハットは<strong>「表拍を強く（100）、裏拍を弱く（65）」</strong>するだけで一気に人間らしいグルーヴが生まれます。
+            </p>
+          </div>
+
+          <div class="bg-slate-800/70 border border-slate-700 p-3.5 rounded-xl space-y-1.5">
+            <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px]">RULE 03</span>
+            <h3 class="text-sm font-bold text-white">人間は「手足4本」までしか同時に叩けない</h3>
+            <p class="text-slate-300 leading-relaxed">
+              打ち込みでやりがちなミスが「ハイハットを刻みながら、スネアとタムとクラッシュを同時に鳴らす」こと。<strong>右手・左手・右足・左足の4つ</strong>を意識するとリアルなドラムになります。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 4: 理解度認定テスト（4択クイズ） -->
+    <!-- ========================================== -->
+    <section id="view-quiz" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-base font-bold text-white">🏆 DTMドラム打ち込み基礎 認定テスト（全4問）</h2>
+            <p class="text-xs text-slate-400">全問正解すると習得度が100%になります！</p>
+          </div>
+          <button onclick="resetQuiz()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700">
+            ↺ リセット
+          </button>
+        </div>
+
+        <div id="quizContainer" class="space-y-4">
+          <!-- JS描画 -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="max-w-4xl w-full mx-auto px-4 mt-8 pt-4 border-t border-slate-800/80 text-center space-y-2">
+    <div class="flex justify-center gap-3">
+      <button onclick="openModal('manualModal')" class="text-xs text-emerald-400 hover:underline font-bold">📖 使い方マニュアル</button>
+      <span class="text-slate-600">|</span>
+      <button onclick="openModal('historyModal')" class="text-xs text-amber-400 hover:underline font-bold">📋 更新履歴 (v1.1)</button>
+    </div>
+    <p class="text-[11px] text-slate-500">
+      DTMドラム打ち込み・マスター・アカデミー（Web Audio API ＆ Web MIDI API ＆ SMF書き出し搭載・登録不要学習ツール）
+    </p>
+    <p class="text-[10px] text-slate-600 leading-relaxed">
+      ※特定のメーカー・市販アプリとは無関係の個人制作の無料学習ツールです。<br />
+      ※外部音源ファイル不要のブラウザ完結型アプリです。学習進捗はご利用中のブラウザ内に自動保存されます。
+    </p>
+  </footer>
+
+  <!-- 使い方マニュアルモーダル -->
+  <div id="manualModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-white">📖 使い方マニュアル（v1.1）</h3>
+        <button onclick="closeModal('manualModal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700">
+          <h4 class="font-bold text-amber-300 mb-1">1. ドラムパッドでGM規格の鍵盤位置を覚える</h4>
+          <p>DTMの国際標準（GM規格）で最も使う8種類の楽器を収録しています。タップまたはPCキーボード（Z/X/C/V/A/S/D/F）で叩くと、実際のドラム音と同時に「ピアノロールでのノート名（C1=36等）」が表示されます。</p>
+        </div>
+        <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700">
+          <h4 class="font-bold text-sky-300 mb-1">2. リズム打ち込み体験 ＆ 本物のMIDIファイル保存</h4>
+          <p>「2. 🎼 リズム打ち込み」タブでは、王道8ビートや4つ打ちなどを読み込んで視覚的にパターンを学べます。さらに右上の<strong>「💾 MIDI保存 (.mid)」</strong>を押すと、DAW（GarageBand、Logic、Cubase等）へそのままドラッグ＆ドロップできる標準MIDIファイル（Ch.10 GMドラムトラック）として書き出せます。</p>
+        </div>
+        <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700">
+          <h4 class="font-bold text-emerald-300 mb-1">3. 音が出ない・小さい時のチェック</h4>
+          <p>iPhone・iPadで音が出ない場合は、本体側面の<strong>「消音（マナー）モード」</strong>を解除し、画面内の「🔊 音量」スライダーを右へ上げてお試しください。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 更新履歴モーダル -->
+  <div id="historyModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-white">🆕 更新履歴（Release Notes）</h3>
+        <button onclick="closeModal('historyModal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300">
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-amber-500/40">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px]">NEW</span>
+            <span class="font-bold text-white">v1.1 — SMF(.mid)書き出し・公式マニュアル・更新履歴搭載</span>
+          </div>
+          <p class="text-slate-400">16ステップシーケンサーで組んだビートを標準MIDIファイル（.mid）としてダウンロードできる機能、および使い方マニュアルと更新履歴モーダルを追加しました。</p>
+        </div>
+        <div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700">
+          <div class="font-bold text-slate-200 mb-1">v1.0 — 初版リリース</div>
+          <p class="text-slate-400">Web Audio API内蔵ドラムシンセ（8パート）、16ステップ定番プリセット、Web MIDI外部機器接続、4択認定テストを公開しました。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- メッセージ通知トースト（alert()不使用） -->
+  <div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-800 border border-amber-400/60 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-bold">
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. GM規格ドラム定義データ
+    // ==========================================
+    const DRUM_PARTS = [
+      {
+        id: 'kick',
+        name: 'バスドラム (Kick)',
+        shortName: 'キック',
+        midi: 36,
+        noteName: 'C1',
+        keyBind: 'Z',
+        color: 'from-rose-600/30 to-slate-900 border-rose-500/50',
+        badgeColor: 'text-rose-400',
+        desc: '【最重要】リズムの土台となる重低音。右足で踏みます。8ビートでは1拍目と3拍目が基本。'
+      },
+      {
+        id: 'snare',
+        name: 'スネアドラム (Snare)',
+        shortName: 'スネア',
+        midi: 38,
+        noteName: 'D1',
+        keyBind: 'X',
+        color: 'from-sky-600/30 to-slate-900 border-sky-500/50',
+        badgeColor: 'text-sky-400',
+        desc: '【最重要】曲のノリを決める「タン！」という音。主に2拍目と4拍目（バックビート）に打ち込みます。'
+      },
+      {
+        id: 'chh',
+        name: 'クローズ・ハイハット',
+        shortName: 'クローズHH',
+        midi: 42,
+        noteName: 'F#1',
+        keyBind: 'C',
+        color: 'from-amber-600/30 to-slate-900 border-amber-500/50',
+        badgeColor: 'text-amber-400',
+        desc: '【最重要】閉じたシンバルを叩く「チッ」という短い音。8分音符や16分音符で細かく刻みます。'
+      },
+      {
+        id: 'ohh',
+        name: 'オープン・ハイハット',
+        shortName: 'オープンHH',
+        midi: 46,
+        noteName: 'A#1',
+        keyBind: 'V',
+        color: 'from-amber-500/20 to-slate-900 border-amber-400/40',
+        badgeColor: 'text-amber-300',
+        desc: 'シンバルを開いて鳴らす「チーッ」という余韻のある音。サビ前や裏拍のアクセントに効果的。'
+      },
+      {
+        id: 'tom1',
+        name: 'ミドルタム (Mid Tom)',
+        shortName: 'ミドルタム',
+        midi: 47,
+        noteName: 'B1',
+        keyBind: 'A',
+        color: 'from-emerald-600/30 to-slate-900 border-emerald-500/50',
+        badgeColor: 'text-emerald-400',
+        desc: '音程のある太鼓。小節の終わり（フィルイン）で「タカタカドン！」と盛り上げる時に使います。'
+      },
+      {
+        id: 'tom2',
+        name: 'フロアタム (Low Tom)',
+        shortName: 'フロアタム',
+        midi: 41,
+        noteName: 'F1',
+        keyBind: 'S',
+        color: 'from-emerald-500/20 to-slate-900 border-emerald-400/40',
+        badgeColor: 'text-emerald-300',
+        desc: '低く重厚なタム。ミドルタムからフロアタムへ降りていくフィルインは定番中の定番です。'
+      },
+      {
+        id: 'crash',
+        name: 'クラッシュシンバル',
+        shortName: 'クラッシュ',
+        midi: 49,
+        noteName: 'C#2',
+        keyBind: 'D',
+        color: 'from-purple-600/30 to-slate-900 border-purple-500/50',
+        badgeColor: 'text-purple-400',
+        desc: '「ジャーン！」と炸裂するシンバル。サビの頭（1小節目の1拍目）でキックと同時に鳴らします。'
+      },
+      {
+        id: 'ride',
+        name: 'ライドシンバル',
+        shortName: 'ライド',
+        midi: 51,
+        noteName: 'D#2',
+        keyBind: 'F',
+        color: 'from-indigo-600/30 to-slate-900 border-indigo-500/50',
+        badgeColor: 'text-indigo-400',
+        desc: '「チーン・チチーン」と粒立ちの良いシンバル。サビでハイハットの代わりに刻むと開放感が出ます。'
+      }
+    ];
+
+    // ==========================================
+    // 2. Web Audio API ドラムシンセエンジン
+    // ==========================================
+    let audioCtx = null;
+    let noiseBuffer = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+        const bufferSize = audioCtx.sampleRate * 1.5;
+        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function triggerDrumSound(partId, velocity = 1.0) {
+      try {
+        initAudio();
+        const now = audioCtx.currentTime;
+        const vol = (parseFloat(document.getElementById('masterVol').value) || 1.3) * velocity;
+
+        if (partId === 'kick') {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(145, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+          osc.frequency.exponentialRampToValueAtTime(28, now + 0.32);
+
+          gain.gain.setValueAtTime(1.1 * vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+
+        } else if (partId === 'snare') {
+          const osc = audioCtx.createOscillator();
+          const oscGain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.1);
+          oscGain.gain.setValueAtTime(0.55 * vol, now);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(oscGain);
+          oscGain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = noiseBuffer;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.value = 1100;
+          const nGain = audioCtx.createGain();
+          nGain.gain.setValueAtTime(0.75 * vol, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          noise.connect(filter);
+          filter.connect(nGain);
+          nGain.connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + 0.23);
+
+        } else if (partId === 'chh' || partId === 'ohh') {
+          const duration = partId === 'chh' ? 0.065 : 0.38;
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = noiseBuffer;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.value = 6500;
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.45 * vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + duration + 0.01);
+
+        } else if (partId === 'tom1' || partId === 'tom2') {
+          const startFreq = partId === 'tom1' ? 165 : 115;
+          const endFreq = partId === 'tom1' ? 82 : 55;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(startFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.24);
+          gain.gain.setValueAtTime(0.85 * vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.29);
+
+        } else if (partId === 'crash' || partId === 'ride') {
+          const duration = partId === 'crash' ? 0.95 : 0.65;
+          const freq = partId === 'crash' ? 3800 : 5200;
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = noiseBuffer;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = freq;
+          filter.Q.value = partId === 'crash' ? 0.8 : 2.5;
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.65 * vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + duration + 0.02);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function hitPad(partId, velocity = 1.0) {
+      triggerDrumSound(partId, velocity);
+      const part = DRUM_PARTS.find(p => p.id === partId);
+      if (part) {
+        document.getElementById('padInfoTitle').textContent = `${part.name}`;
+        document.getElementById('padInfoDesc').textContent = part.desc;
+        document.getElementById('padInfoMidi').textContent = `${part.noteName} (${part.midi})`;
+        markLearned('pad_' + partId);
+      }
+      const el = document.getElementById(`pad-btn-${partId}`);
+      if (el) {
+        el.classList.add('hit');
+        setTimeout(() => el.classList.remove('hit'), 110);
+      }
+    }
+
+    // ==========================================
+    // 3. パッド描画 ＆ キーボード操作
+    // ==========================================
+    function renderPads() {
+      const grid = document.getElementById('drumPadGrid');
+      grid.innerHTML = '';
+      DRUM_PARTS.forEach(part => {
+        const btn = document.createElement('button');
+        btn.id = `pad-btn-${part.id}`;
+        btn.className = `drum-pad bg-gradient-to-br ${part.color} border rounded-2xl p-3 sm:p-4 text-left flex flex-col justify-between min-h-[104px] shadow-md`;
+        btn.onpointerdown = (e) => {
+          e.preventDefault();
+          hitPad(part.id);
+        };
+        btn.innerHTML = `
+          <div class="flex items-center justify-between w-full">
+            <span class="font-mono text-xs font-black ${part.badgeColor}">${part.noteName} (${part.midi})</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] font-mono text-slate-400 border border-slate-700">Key: ${part.keyBind}</span>
+          </div>
+          <div class="mt-2">
+            <div class="text-sm sm:text-base font-black text-white leading-snug">${part.shortName}</div>
+            <div class="text-[10px] text-slate-400 truncate">${part.name}</div>
+          </div>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.target.tagName === 'INPUT') return;
+      const key = e.key.toUpperCase();
+      const found = DRUM_PARTS.find(p => p.keyBind === key);
+      if (found) {
+        hitPad(found.id);
+      }
+    });
+
+    // ==========================================
+    // 4. 16ステップ・シーケンサー ＆ SMF(.mid)書き出し
+    // ==========================================
+    const SEQ_ROWS = ['crash', 'ohh', 'chh', 'snare', 'kick'];
+    let pattern = {
+      crash: [1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      ohh:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      chh:   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,0,0],
+      snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      kick:  [1,0,0,0, 0,0,0,0, 1,0,1,0, 0,0,0,0]
+    };
+
+    let seqPlaying = false;
+    let seqTimer = null;
+    let currentStep = 0;
+
+    function renderSequencer() {
+      const container = document.getElementById('sequencerTracks');
+      container.innerHTML = '';
+
+      SEQ_ROWS.forEach(partId => {
+        const part = DRUM_PARTS.find(p => p.id === partId);
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'grid grid-cols-12 gap-1 items-center bg-slate-950/70 p-1.5 rounded-xl border border-slate-800/80';
+
+        const labelDiv = document.createElement('div');
+        labelDiv.className = 'col-span-3 flex items-center justify-between pr-2';
+        labelDiv.innerHTML = `
+          <button onclick="hitPad('${partId}')" class="text-left hover:text-amber-300 transition">
+            <span class="text-xs font-bold text-white block leading-tight">${part.shortName}</span>
+            <span class="font-mono text-[10px] ${part.badgeColor}">${part.noteName} (${part.midi})</span>
+          </button>
+        `;
+        rowDiv.appendChild(labelDiv);
+
+        const stepsGrid = document.createElement('div');
+        stepsGrid.className = 'col-span-9 grid gap-1';
+        stepsGrid.style.gridTemplateColumns = 'repeat(16, minmax(0, 1fr))';
+
+        for (let s = 0; s < 16; s++) {
+          const isOn = pattern[partId][s] === 1;
+          const isBeatHead = s % 4 === 0;
+          const cell = document.createElement('button');
+          cell.id = `cell-${partId}-${s}`;
+          cell.className = `step-cell h-8 rounded-md border ${
+            isOn
+              ? 'bg-amber-400 border-amber-300 shadow-sm shadow-amber-400/40'
+              : isBeatHead
+                ? 'bg-slate-800 border-slate-700 hover:bg-slate-700'
+                : 'bg-slate-900 border-slate-800 hover:bg-slate-800'
+          } ${seqPlaying && currentStep === s ? 'playing-col' : ''}`;
+          cell.onclick = () => {
+            pattern[partId][s] = pattern[partId][s] ? 0 : 1;
+            if (pattern[partId][s]) triggerDrumSound(partId, 0.9);
+            renderSequencer();
+          };
+          stepsGrid.appendChild(cell);
+        }
+
+        rowDiv.appendChild(stepsGrid);
+        container.appendChild(rowDiv);
+      });
+    }
+
+    function loadBeatPreset(type) {
+      const exp = document.getElementById('beatExplanation');
+      if (type === '8beat') {
+        document.getElementById('seqBpm').value = 110;
+        pattern = {
+          crash: [1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+          ohh:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+          chh:   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,0,0],
+          snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+          kick:  [1,0,0,0, 0,0,0,0, 1,0,1,0, 0,0,0,0]
+        };
+        exp.innerHTML = '💡 <strong class="text-amber-300">王道8ビート：</strong> 1・3拍目に「キック」、2・4拍目に「スネア」、8分音符（1マス飛ばし）で「ハイハット」を置くポップス・ロックの王道パターンです。';
+      } else if (type === 'four') {
+        document.getElementById('seqBpm').value = 126;
+        pattern = {
+          crash: [1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+          ohh:   [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+          chh:   [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+          snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+          kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0]
+        };
+        exp.innerHTML = '💡 <strong class="text-sky-300">4つ打ちダンスビート：</strong> 1・2・3・4拍のすべて（1, 5, 9, 13マス目）にキックを打ち、裏拍（3, 7, 11, 15マス目）にオープンHHを入れる疾走感あふれるビートです。';
+      } else if (type === '16beat') {
+        document.getElementById('seqBpm').value = 102;
+        pattern = {
+          crash: [1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+          ohh:   [0,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0],
+          chh:   [1,1,1,1, 1,1,1,1, 1,1,0,1, 1,1,1,1],
+          snare: [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0],
+          kick:  [1,0,0,1, 0,0,1,0, 0,0,1,0, 0,0,0,0]
+        };
+        exp.innerHTML = '💡 <strong class="text-emerald-300">16ビート・ファンク：</strong> 16マスすべてに細かくハイハットを刻み、キックとスネアをシンコペーション（16分裏）に配置するグルーヴィーなパターンです。';
+      } else if (type === 'lofi') {
+        document.getElementById('seqBpm').value = 82;
+        pattern = {
+          crash: [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+          ohh:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+          chh:   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,0,0],
+          snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+          kick:  [1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0]
+        };
+        exp.innerHTML = '💡 <strong class="text-purple-300">Lo-Fi チルビート：</strong> テンポを遅め（BPM80前後）にし、3拍目のキックを半拍ずらすことでゆったりとした作業用BGMのノリを作ります。';
+      }
+      markLearned('seq_' + type);
+      renderSequencer();
+      if (seqPlaying) {
+        toggleSequencer();
+        toggleSequencer();
+      }
+    }
+
+    function clearGrid() {
+      SEQ_ROWS.forEach(r => pattern[r] = new Array(16).fill(0));
+      renderSequencer();
+    }
+
+    function toggleSequencer() {
+      const btn = document.getElementById('seqPlayBtn');
+      if (seqPlaying) {
+        seqPlaying = false;
+        clearInterval(seqTimer);
+        btn.textContent = '▶ 再生';
+        btn.classList.replace('bg-rose-600', 'bg-emerald-600');
+        renderSequencer();
+        return;
+      }
+
+      initAudio();
+      seqPlaying = true;
+      currentStep = 0;
+      btn.textContent = '⏹ 停止';
+      btn.classList.replace('bg-emerald-600', 'bg-rose-600');
+
+      const tick = () => {
+        if (!seqPlaying) return;
+        SEQ_ROWS.forEach(partId => {
+          if (pattern[partId][currentStep] === 1) {
+            const vel = (partId === 'chh' && currentStep % 2 === 1) ? 0.65 : 1.0;
+            triggerDrumSound(partId, vel);
+          }
+        });
+        renderSequencer();
+        currentStep = (currentStep + 1) % 16;
+      };
+
+      tick();
+      const bpm = Math.max(60, Math.min(180, parseInt(document.getElementById('seqBpm').value, 10) || 110));
+      const stepMs = (60 / bpm / 4) * 1000;
+      seqTimer = setInterval(tick, stepMs);
+    }
+
+    // 標準MIDIファイル（SMF Format 0, Ch.10 GMドラム）生成・保存
+    function exportMidiFile() {
+      const bpm = Math.max(60, Math.min(180, parseInt(document.getElementById('seqBpm').value, 10) || 110));
+      const tempoMicroSec = Math.round(60000000 / bpm);
+      const ticksPerQuarter = 480;
+      const stepTicks = ticksPerQuarter / 4; // 120 ticks per 16th note
+
+      const events = [];
+      SEQ_ROWS.forEach(partId => {
+        const part = DRUM_PARTS.find(p => p.id === partId);
+        if (!part) return;
+        for (let s = 0; s < 16; s++) {
+          if (pattern[partId][s] === 1) {
+            const startTick = s * stepTicks;
+            const vel = (partId === 'chh' && s % 2 === 1) ? 75 : 110;
+            events.push({ tick: startTick, type: 0x99, note: part.midi, vel: vel });
+            events.push({ tick: startTick + 60, type: 0x89, note: part.midi, vel: 0 });
+          }
+        }
+      });
+
+      events.sort((a, b) => a.tick - b.tick);
+
+      function toVarLen(val) {
+        const bytes = [];
+        let v = val & 0x7f;
+        bytes.unshift(v);
+        while ((val >>= 7) > 0) {
+          bytes.unshift((val & 0x7f) | 0x80);
+        }
+        return bytes;
+      }
+
+      const trackBytes = [
+        0x00, 0xff, 0x51, 0x03,
+        (tempoMicroSec >> 16) & 0xff,
+        (tempoMicroSec >> 8) & 0xff,
+        tempoMicroSec & 0xff
+      ];
+
+      let lastTick = 0;
+      events.forEach(ev => {
+        const delta = ev.tick - lastTick;
+        lastTick = ev.tick;
+        trackBytes.push(...toVarLen(delta), ev.type, ev.note, ev.vel);
+      });
+
+      const endDelta = Math.max(0, 16 * stepTicks - lastTick);
+      trackBytes.push(...toVarLen(endDelta), 0xff, 0x2f, 0x00);
+
+      const header = [
+        0x4d, 0x54, 0x68, 0x64,
+        0x00, 0x00, 0x00, 0x06,
+        0x00, 0x00,
+        0x00, 0x01,
+        (ticksPerQuarter >> 8) & 0xff, ticksPerQuarter & 0xff
+      ];
+
+      const trkLen = trackBytes.length;
+      const trackHeader = [
+        0x4d, 0x54, 0x72, 0x6b,
+        (trkLen >> 24) & 0xff,
+        (trkLen >> 16) & 0xff,
+        (trkLen >> 8) & 0xff,
+        trkLen & 0xff
+      ];
+
+      const fullData = new Uint8Array([...header, ...trackHeader, ...trackBytes]);
+      const blob = new Blob([fullData], { type: 'audio/midi' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dtm_drum_beat_${bpm}bpm.mid`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`MIDIファイル（dtm_drum_beat_${bpm}bpm.mid）を保存しました！`);
+    }
+
+    // ==========================================
+    // 5. Web MIDI API 外部機器接続
+    // ==========================================
+    async function connectWebMIDI() {
+      const statusBar = document.getElementById('midiStatusBar');
+      const statusText = document.getElementById('midiStatusText');
+      statusBar.classList.remove('hidden');
+
+      if (!navigator.requestMIDIAccess) {
+        statusText.textContent = '⚠️ このブラウザはWeb MIDIに未対応です（PC版Chrome / Edge等をご利用ください）';
+        showToast('Web MIDI非対応ブラウザです。画面パッドでそのまま学習できます！');
+        return;
+      }
+
+      try {
+        const midiAccess = await navigator.requestMIDIAccess();
+        const inputs = Array.from(midiAccess.inputs.values());
+
+        if (inputs.length === 0) {
+          statusText.textContent = '🔌 MIDI機器が見つかりません（USB/Bluetooth MIDI接続後に再度押してください）';
+          showToast('MIDIデバイスが未接続です');
+          return;
+        }
+
+        inputs.forEach(input => {
+          input.onmidimessage = handleMIDIMessage;
+        });
+
+        statusText.textContent = `✅ 接続完了: ${inputs.map(i => i.name).join(', ')}`;
+        showToast(`MIDI機器「${inputs[0].name}」と接続しました！`);
+      } catch (err) {
+        statusText.textContent = '⚠️ MIDIアクセスが許可されませんでした';
+      }
+    }
+
+    function handleMIDIMessage(msg) {
+      const [status, note, velocity] = msg.data;
+      const command = status & 0xf0;
+      if (command === 0x90 && velocity > 0) {
+        document.getElementById('lastMidiMonitor').textContent = `Note: ${note} (Vel:${velocity})`;
+        const matched = DRUM_PARTS.find(p => p.midi === note);
+        if (matched) {
+          hitPad(matched.id, velocity / 127);
+        }
+      }
+    }
+
+    // ==========================================
+    // 6. 理解度認定テスト（4択クイズ）
+    // ==========================================
+    const QUIZ_DATA = [
+      {
+        q: 'Q1. GM規格のDTMドラム配列で、通常「C1（ノート番号36）」に割り当てられている楽器はどれ？',
+        options: ['スネアドラム', 'バスドラム（キック）', 'クラッシュシンバル', 'ハイハット'],
+        answer: 1,
+        exp: '正解！C1（36）はリズムの土台である「バスドラム（キック）」の国際標準位置です。'
+      },
+      {
+        q: 'Q2. 一般的な8ビートで「スネアドラム（D1 / 38）」を打ち込む基本の拍はどこ？',
+        options: ['1拍目と3拍目', '2拍目と4拍目', '16分音符のすべて', '小節の最後だけ'],
+        answer: 1,
+        exp: '正解！2拍目と4拍目（バックビート）にスネアを置くことでポップスやロックの気持ちいいノリが生まれます。'
+      },
+      {
+        q: 'Q3. 打ち込みドラムの「機械っぽさ」を消して生演奏に近づける最も効果的なテクニックは？',
+        options: ['すべての音を最大音量にする', 'ベロシティ（強弱）に差をつける', 'キックを毎拍2回ずつ鳴らす', 'ハイハットを消す'],
+        answer: 1,
+        exp: '正解！表拍を強く、裏拍を少し弱くするなどベロシティに強弱をつけると一気に生演奏のグルーヴが出ます。'
+      },
+      {
+        q: 'Q4. サビの頭（1小節目の1拍目）でバスドラムと同時に鳴らして盛り上げるシンバルは？',
+        options: ['クローズ・ハイハット', 'クラッシュシンバル（C#2 / 49）', 'フロアタム', 'リムショット'],
+        answer: 1,
+        exp: '正解！展開の切り替わり（サビ頭など）ではクラッシュシンバルとキックを同時に鳴らすのが鉄則です。'
+      }
+    ];
+
+    let quizAnswers = {};
+
+    function renderQuiz() {
+      const container = document.getElementById('quizContainer');
+      container.innerHTML = '';
+
+      QUIZ_DATA.forEach((item, qIdx) => {
+        const userAns = quizAnswers[qIdx];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2.5';
+
+        let optionsHtml = item.options.map((opt, oIdx) => {
+          let btnClass = 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200';
+          if (userAns !== undefined) {
+            if (oIdx === item.answer) {
+              btnClass = 'bg-emerald-950/80 border-emerald-500 text-emerald-300 font-bold';
+            } else if (oIdx === userAns) {
+              btnClass = 'bg-rose-950/80 border-rose-500 text-rose-300';
+            }
+          }
+          return `
+            <button onclick="answerQuiz(${qIdx}, ${oIdx})" class="w-full text-left px-3 py-2.5 rounded-lg border text-xs transition ${btnClass}">
+              ${oIdx + 1}. ${opt}
+            </button>
+          `;
+        }).join('');
+
+        let feedbackHtml = '';
+        if (userAns !== undefined) {
+          const isCorrect = userAns === item.answer;
+          feedbackHtml = `
+            <div class="p-2.5 rounded-lg text-xs ${isCorrect ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30' : 'bg-rose-950/50 text-rose-300 border border-rose-500/30'}">
+              ${isCorrect ? '⭕ ' + item.exp : '❌ 惜しい！もう一度別の選択肢をタップしてみてください。'}
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="text-xs sm:text-sm font-bold text-white">${item.q}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${optionsHtml}</div>
+          ${feedbackHtml}
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function answerQuiz(qIdx, oIdx) {
+      quizAnswers[qIdx] = oIdx;
+      if (oIdx === QUIZ_DATA[qIdx].answer) {
+        triggerDrumSound('crash', 0.7);
+        markLearned('quiz_' + qIdx);
+      } else {
+        triggerDrumSound('tom2', 0.7);
+      }
+      renderQuiz();
+    }
+
+    function resetQuiz() {
+      quizAnswers = {};
+      renderQuiz();
+    }
+
+    // ==========================================
+    // 7. タブ切替 ＆ 進捗管理（LocalStorage）＆ モーダル
+    // ==========================================
+    let learnedSet = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem('dtm_drum_academy_progress') || '[]');
+      learnedSet = new Set(saved);
+    } catch (e) {}
+
+    function markLearned(key) {
+      learnedSet.add(key);
+      try {
+        localStorage.setItem('dtm_drum_academy_progress', JSON.stringify(Array.from(learnedSet)));
+      } catch (e) {}
+      updateProgressUI();
+    }
+
+    function updateProgressUI() {
+      const pct = Math.min(100, Math.round((learnedSet.size / 16) * 100));
+      document.getElementById('progressBadge').textContent = `${pct}%`;
+    }
+
+    function switchTab(tabName) {
+      ['pads', 'sequencer', 'theory', 'quiz'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}`);
+        btn.classList.remove('bg-amber-500', 'text-slate-950');
+        btn.classList.add('text-slate-400');
+      });
+
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      activeBtn.classList.remove('text-slate-400');
+      activeBtn.classList.add('bg-amber-500', 'text-slate-950');
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+
+    // 初期描画
+    window.onload = function () {
+      renderPads();
+      renderSequencer();
+      renderQuiz();
+      updateProgressUI();
+    };
+  </script>
+</body>
+</html>
